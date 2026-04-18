@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ring the Golden Bell - Professional P2P</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #fffcf0; overflow-x: hidden; }
+        
+        .grid-5x10 {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 15px;
+        }
+
+        .candidate-card { 
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); 
+            border-radius: 24px; 
+            border-width: 4px; 
+            position: relative; 
+            cursor: pointer;
+            height: 115px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 0 0 rgba(0,0,0,0.05);
+        }
+        
+        .active { background: #FFD93D; border-color: #F98404; color: #451a03; }
+        .active:hover { transform: translateY(-4px); box-shadow: 0 10px 0 0 #F98404; }
+        
+        .eliminated { background: #f1f5f9; color: #94a3b8; border-color: #cbd5e1; box-shadow: none; opacity: 0.6; }
+        .absent { background: #a78bfa; color: white !important; border-color: #7c3aed; }
+        
+        .revived-badge { 
+            position: absolute; 
+            top: 0; 
+            left: 0; 
+            background: #FF6B6B; 
+            color: white; 
+            font-size: 9px; 
+            padding: 3px 8px; 
+            border-bottom-right-radius: 15px;
+            font-weight: 800; 
+            z-index: 10;
+        }
+
+        .proctor-tag {
+            font-size: 8px;
+            font-weight: 700;
+            text-transform: uppercase;
+            max-width: 90%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            margin-top: 4px;
+        }
+
+        /* Hiệu ứng hào quang cho Top 5 */
+        .top5-glow {
+            animation: glow 1.5s infinite alternate;
+            border-color: #FFD700 !important;
+        }
+        @keyframes glow {
+            from { box-shadow: 0 0 5px #fff, 0 0 10px #FFD700; }
+            to { box-shadow: 0 0 20px #fff, 0 0 30px #F98404; }
+        }
+
+        /* Modal chiến thắng */
+        #winnerModal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.9);
+            z-index: 200;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(10px);
+        }
+
+        .winner-content {
+            animation: zoomIn 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            text-align: center;
+        }
+
+        @keyframes zoomIn {
+            from { transform: scale(0); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="pb-12">
+
+    <!-- Winner Modal -->
+    <div id="winnerModal">
+        <div class="winner-content text-white">
+            <div class="mb-4">
+                <svg class="w-32 h-32 text-amber-400 mx-auto drop-shadow-[0_0_15px_rgba(251,191,36,0.8)]" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M5 16L3 5L8.5 10L12 4L15.5 10L21 5L19 16H5M19 19c0 .55-.45 1-1 1H6c-.55 0-1-.45-1-1v-1h14v1z"/>
+                </svg>
+            </div>
+            <h2 class="text-6xl font-black uppercase tracking-widest text-amber-400">QUÁN QUÂN</h2>
+            <div id="winnerSBD" class="text-[12rem] font-black leading-none my-4">00</div>
+            <p class="text-2xl font-bold italic opacity-80">Đã rung được chuông vàng!</p>
+            <button onclick="closeWinnerModal()" class="mt-12 px-8 py-3 bg-white/10 hover:bg-white/20 rounded-full font-bold text-sm uppercase tracking-widest transition-all">Đóng lời chúc</button>
+        </div>
+    </div>
+
+    <!-- Login Overlay -->
+    <div id="setupOverlay" class="fixed inset-0 bg-amber-500/90 z-[100] flex items-center justify-center p-4 backdrop-blur-md">
+        <div class="bg-white p-8 rounded-[3rem] max-w-lg w-full shadow-2xl border-b-8 border-amber-600">
+            <div class="text-center mb-8">
+                <div class="inline-block p-4 bg-amber-100 rounded-full mb-4">
+                    <svg class="w-16 h-16 text-amber-500" fill="currentColor" viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+                </div>
+                <h2 class="text-4xl font-black text-amber-900 uppercase tracking-tighter">Ring the Golden Bell</h2>
+                <p class="text-amber-700/60 font-bold text-sm mt-2 tracking-wide">Điều hành chuyên nghiệp • P2P Real-time</p>
+            </div>
+            
+            <div class="space-y-6">
+                <div>
+                    <label class="text-[10px] font-black uppercase text-amber-600 ml-4 mb-2 block tracking-widest text-center">Tên thầy/cô điều hành</label>
+                    <input type="text" id="userName" placeholder="Nhập tên của bạn..." class="w-full px-6 py-4 rounded-3xl bg-amber-50 border-4 border-amber-100 font-bold text-lg outline-none focus:border-amber-500 transition-all text-center">
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <button onclick="startAsHost()" class="bg-amber-500 hover:bg-amber-600 text-white py-5 rounded-3xl font-black uppercase shadow-lg transition-all active:scale-95 border-b-4 border-amber-700">Tạo phòng</button>
+                    <button onclick="document.getElementById('joinSection').classList.toggle('hidden')" class="bg-white hover:bg-amber-50 text-amber-600 py-5 rounded-3xl font-black uppercase transition-all border-2 border-amber-100">Vào phòng</button>
+                </div>
+
+                <div id="joinSection" class="hidden pt-6 border-t-2 border-amber-100 space-y-4">
+                    <input type="text" id="targetIdInput" placeholder="Mã phòng từ trưởng nhóm..." class="w-full px-6 py-4 rounded-3xl bg-amber-50 border-2 border-amber-200 font-bold text-center">
+                    <button id="connectBtn" onclick="startAsGuest()" class="w-full bg-sky-500 hover:bg-sky-600 text-white py-5 rounded-3xl font-black uppercase shadow-lg border-b-4 border-sky-700">Kết nối ngay</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main UI -->
+    <div class="px-4 py-6 max-w-[1000px] mx-auto">
+        <!-- Header -->
+        <div class="bg-white shadow-xl p-6 rounded-[3rem] flex flex-col lg:flex-row justify-between items-center mb-8 gap-6 border-b-8 border-amber-100 relative overflow-hidden">
+            <div class="flex items-center gap-6">
+                <div class="bg-amber-400 p-4 rounded-full text-white shadow-lg">
+                    <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+                </div>
+                <div>
+                    <h1 class="text-3xl font-black text-amber-900 uppercase tracking-tighter">Ring the Golden Bell</h1>
+                    <div id="idDisplayArea" class="hidden mt-1 flex items-center gap-2">
+                        <span id="myPeerId" class="text-xs font-black text-amber-600 bg-amber-50 px-3 py-1 rounded-full border border-amber-200 uppercase tracking-widest">...</span>
+                        <button onclick="copyMyId()" class="text-amber-400 hover:text-amber-600"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg></button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="proctorPresence" class="flex flex-wrap gap-2 justify-center flex-1 px-4"></div>
+
+            <div class="flex items-center gap-6">
+                <div class="text-center">
+                    <p class="text-[10px] font-black text-amber-600 uppercase">Câu hỏi</p>
+                    <div class="flex items-center gap-2 mt-1">
+                        <button onclick="changeQuestion(-1)" class="w-8 h-8 bg-amber-100 rounded-full font-black text-amber-700 hover:bg-amber-500 hover:text-white transition-all shadow-sm">-</button>
+                        <span id="qDisplay" class="text-4xl font-black text-amber-900 min-w-[40px]">1</span>
+                        <button onclick="changeQuestion(1)" class="w-8 h-8 bg-amber-100 rounded-full font-black text-amber-700 hover:bg-amber-500 hover:text-white transition-all shadow-sm">+</button>
+                    </div>
+                </div>
+                <div class="text-center bg-amber-500 px-8 py-3 rounded-[2rem] border-b-4 border-amber-700 text-white shadow-lg">
+                    <p class="text-[10px] font-black uppercase opacity-80">Còn thi</p>
+                    <span id="remDisplay" class="text-4xl font-black">50</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bố cục lưới 5x10 -->
+        <div class="bg-white p-8 rounded-[3.5rem] shadow-2xl border-4 border-amber-100 mb-8">
+            <div id="grid" class="grid-5x10"></div>
+            
+            <div id="addCandidateArea" class="hidden mt-8 flex justify-center">
+                <button onclick="addCandidate()" class="text-amber-500 hover:text-amber-700 font-bold px-8 py-4 rounded-3xl flex items-center gap-3 border-4 border-dashed border-amber-200 bg-amber-50/30">
+                    <span class="text-2xl">+</span><span class="uppercase text-xs tracking-widest font-black">Thêm thí sinh tự do</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="flex flex-wrap justify-center gap-4">
+            <!-- Nút RING THE GOLDEN BELL -->
+            <button id="ringBellBtn" onclick="ringTheGoldenBell()" class="hidden bg-gradient-to-r from-amber-400 to-amber-600 text-white px-12 py-5 rounded-[2.5rem] font-black uppercase text-sm shadow-2xl border-b-4 border-amber-700 animate-bounce">🔔 RING THE GOLDEN BELL</button>
+            
+            <button id="lifelineBtn" onclick="sendLifeline()" class="hidden bg-red-500 hover:bg-red-600 text-white px-10 py-5 rounded-[2.5rem] font-black uppercase text-xs shadow-xl border-b-4 border-red-800 transition-all">🆘 CỨU TRỢ</button>
+            
+            <button onclick="exportToExcel()" class="bg-emerald-500 hover:bg-emerald-600 text-white px-10 py-5 rounded-[2.5rem] font-black uppercase text-xs shadow-xl border-b-4 border-emerald-800 transition-all">📥 Tải báo cáo Excel</button>
+            
+            <button id="resetBtn" onclick="handleReset()" class="hidden bg-slate-200 hover:bg-red-100 text-slate-500 hover:text-red-600 px-6 py-5 rounded-[2.5rem] font-black uppercase text-[10px]">Reset</button>
+        </div>
+    </div>
+
+    <script>
+        let peer, conn, connections = [], isHost = false, myName = "";
+        let proctors = [];
+        let state = { 
+            question: 1, 
+            candidates: Array.from({length: 50}, (_, i) => ({ 
+                id: i + 1, status: 'active', eliminatedAt: null, proctor: "", isRevived: false 
+            })),
+            proctorNames: []
+        };
+
+        // Chống thoát trang
+        window.onbeforeunload = function() {
+            return "Dữ liệu thi đấu sẽ bị mất nếu thầy/cô đóng trình duyệt lúc này. Thầy/cô đã lưu báo cáo chưa?";
+        };
+
+        function startAsHost() {
+            myName = document.getElementById('userName').value.trim();
+            if(!myName) return alert("Vui lòng nhập tên!");
+            isHost = true;
+            proctors = [myName];
+            state.proctorNames = proctors;
+            peer = new Peer();
+            peer.on('open', (id) => {
+                document.getElementById('setupOverlay').style.display = 'none';
+                document.getElementById('idDisplayArea').classList.remove('hidden');
+                document.getElementById('lifelineBtn').classList.remove('hidden');
+                document.getElementById('addCandidateArea').classList.remove('hidden');
+                document.getElementById('resetBtn').classList.remove('hidden');
+                document.getElementById('myPeerId').innerText = id;
+                render();
+            });
+            peer.on('connection', (c) => {
+                connections.push(c);
+                c.on('data', (data) => {
+                    if (data.type === 'JOIN') {
+                        if (!proctors.includes(data.name)) proctors.push(data.name);
+                        state.proctorNames = proctors;
+                        broadcast();
+                    } else if (data.type === 'UPDATE') {
+                        state = data.state;
+                        broadcast();
+                    }
+                });
+                c.on('close', () => { connections = connections.filter(item => item !== c); });
+            });
+        }
+
+        function startAsGuest() {
+            myName = document.getElementById('userName').value.trim();
+            let targetId = document.getElementById('targetIdInput').value.trim();
+            if(!myName || !targetId) return alert("Nhập đủ tên và mã phòng!");
+            document.getElementById('connectBtn').innerText = "Đang kết nối...";
+            peer = new Peer();
+            peer.on('open', () => {
+                conn = peer.connect(targetId);
+                conn.on('open', () => {
+                    document.getElementById('setupOverlay').style.display = 'none';
+                    conn.send({ type: 'JOIN', name: myName });
+                });
+                conn.on('data', (data) => {
+                    if (data.type === 'INIT' || data.type === 'UPDATE') {
+                        state = data.state;
+                        render();
+                    }
+                });
+            });
+        }
+
+        function broadcast() {
+            if (isHost) connections.forEach(c => { if(c.open) c.send({ type: 'UPDATE', state }); });
+            else if(conn && conn.open) conn.send({ type: 'UPDATE', state });
+            render();
+        }
+
+        function toggleStatus(id) {
+            let c = state.candidates.find(i => i.id === id);
+            if (c.status === 'absent') return;
+            if (c.status === 'active') {
+                c.status = 'eliminated';
+                c.eliminatedAt = state.question;
+                c.proctor = myName;
+            } else {
+                c.status = 'active';
+                c.eliminatedAt = null;
+                c.proctor = "";
+            }
+            broadcast();
+        }
+
+        function toggleAbsent(id, event) {
+            event.stopPropagation();
+            if (!isHost) return; 
+            let c = state.candidates.find(i => i.id === id);
+            c.status = (c.status === 'absent') ? 'active' : 'absent';
+            if (c.status === 'absent') c.proctor = myName;
+            broadcast();
+        }
+
+        function addCandidate() {
+            state.candidates.push({ id: state.candidates.length + 1, status: 'active', eliminatedAt: null, proctor: "", isRevived: false });
+            broadcast();
+        }
+
+        function changeQuestion(val) {
+            state.question = Math.max(1, state.question + val);
+            broadcast();
+        }
+
+        function sendLifeline() {
+            if(!confirm("Xác nhận cứu trợ thí sinh bị loại?")) return;
+            state.candidates.forEach(c => {
+                if(c.status === 'eliminated') {
+                    c.status = 'active';
+                    c.isRevived = true;
+                    c.eliminatedAt = null;
+                }
+            });
+            broadcast();
+        }
+
+        function handleReset() {
+            if(!confirm("Dọn dẹp toàn bộ dữ liệu cuộc thi?")) return;
+            state.question = 1;
+            state.candidates = Array.from({length: 50}, (_, i) => ({ 
+                id: i + 1, status: 'active', eliminatedAt: null, proctor: "", isRevived: false 
+            }));
+            broadcast();
+        }
+
+        // --- WINNER MOMENT ---
+        function ringTheGoldenBell() {
+            const winner = state.candidates.find(c => c.status === 'active');
+            if (!winner) return;
+            
+            document.getElementById('winnerSBD').innerText = String(winner.id).padStart(2, '0');
+            document.getElementById('winnerModal').style.display = 'flex';
+            
+            // Hiệu ứng pháo hoa cực mạnh
+            let duration = 15 * 1000;
+            let animationEnd = Date.now() + duration;
+            let defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 300 };
+
+            function randomInRange(min, max) { return Math.random() * (max - min) + min; }
+
+            let interval = setInterval(function() {
+                let timeLeft = animationEnd - Date.now();
+                if (timeLeft <= 0) return clearInterval(interval);
+                let particleCount = 50 * (timeLeft / duration);
+                confetti(Object.assign({}, defaults, { particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } }));
+                confetti(Object.assign({}, defaults, { particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } }));
+            }, 250);
+        }
+
+        function closeWinnerModal() {
+            document.getElementById('winnerModal').style.display = 'none';
+        }
+
+        function render() {
+            document.getElementById('qDisplay').innerText = state.question;
+            
+            // Giám thị Online
+            const presenceContainer = document.getElementById('proctorPresence');
+            presenceContainer.innerHTML = '';
+            (state.proctorNames || []).forEach(name => {
+                const badge = document.createElement('span');
+                badge.className = "px-3 py-1 bg-white text-amber-700 text-[9px] font-black rounded-full border-2 border-amber-50 flex items-center gap-2 shadow-sm";
+                badge.innerHTML = `<span class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></span> ${name}`;
+                presenceContainer.appendChild(badge);
+            });
+
+            // Lưới thí sinh
+            const grid = document.getElementById('grid');
+            grid.innerHTML = '';
+            let remCount = 0;
+            state.candidates.forEach(c => {
+                if(c.status === 'active') remCount++;
+            });
+
+            state.candidates.forEach(c => {
+                const isEliminated = c.status === 'eliminated';
+                const isAbsent = c.status === 'absent';
+                const card = document.createElement('div');
+                
+                // Hiệu ứng Top 5
+                let top5Class = (!isEliminated && !isAbsent && remCount <= 5) ? 'top5-glow' : '';
+                card.className = `candidate-card ${c.status} ${top5Class}`;
+                
+                let badge = (c.isRevived && !isEliminated && !isAbsent) ? '<div class="revived-badge">🆘 CỨU TRỢ</div>' : '';
+                
+                // Vương miện cho thí sinh cuối cùng
+                let crown = (!isEliminated && !isAbsent && remCount === 1) ? 
+                    `<div class="absolute -top-6 text-3xl animate-bounce">👑</div>` : '';
+
+                let statusInfo = isEliminated ? `<div class="text-[10px] font-black mt-1">CÂU ${c.eliminatedAt}</div>` : 
+                                 isAbsent ? `<div class="text-[10px] font-black mt-1 uppercase">VẮNG MẶT</div>` : '';
+
+                card.innerHTML = `
+                    ${badge} ${crown}
+                    <div class="text-[8px] uppercase opacity-40 font-black">SBD</div>
+                    <div class="text-4xl font-black">${String(c.id).padStart(2,'0')}</div>
+                    ${statusInfo}
+                    <div class="proctor-tag text-amber-900/40">${c.proctor}</div>
+                    ${isHost ? `<div onclick="toggleAbsent(${c.id}, event)" class="absolute top-2 right-2 text-lg opacity-20 hover:opacity-100">💤</div>` : ''}
+                `;
+                card.onclick = () => toggleStatus(c.id);
+                grid.appendChild(card);
+            });
+
+            document.getElementById('remDisplay').innerText = remCount;
+            
+            // Hiện nút Ring the bell khi còn 1 người
+            const ringBtn = document.getElementById('ringBellBtn');
+            if (remCount === 1) {
+                ringBtn.classList.remove('hidden');
+                // Bắn confetti nhẹ một lần khi còn 5 người trở xuống (chỉ Host bắn cho vui)
+                if (isHost && remCount <= 5 && remCount > 1) {
+                    confetti({ particleCount: 3, spread: 60, origin: { y: 0.6 } });
+                }
+            } else {
+                ringBtn.classList.add('hidden');
+            }
+        }
+
+        function copyMyId() {
+            const el = document.createElement('textarea');
+            el.value = myId; document.body.appendChild(el); el.select();
+            document.execCommand('copy'); document.body.removeChild(el);
+            alert("Đã sao chép mã phòng!");
+        }
+
+        function exportToExcel() {
+            const data = [
+                ["BÁO CÁO KẾT QUẢ CUỘC THI RING THE GOLDEN BELL"],
+                ["Xuất lúc:", new Date().toLocaleString()],
+                ["SBD", "Trạng thái", "Rớt câu số", "Giám thị ghi nhận", "Ghi chú"]
+            ];
+            state.candidates.forEach(c => {
+                data.push([
+                    String(c.id).padStart(2, '0'),
+                    c.status === 'active' ? "Đang thi" : (c.status === 'absent' ? "Vắng" : "Bị loại"),
+                    c.eliminatedAt || "-",
+                    c.proctor || "-",
+                    c.isRevived ? "Thí sinh cứu trợ" : ""
+                ]);
+            });
+            const ws = XLSX.utils.aoa_to_sheet(data);
+            const wb = XLSX.utils.book_new();
+            ws['!cols'] = [{wch: 10}, {wch: 15}, {wch: 15}, {wch: 25}, {wch: 25}];
+            XLSX.utils.book_append_sheet(wb, ws, "KetQua");
+            XLSX.writeFile(wb, "Bao_Cao_Rung_Chuong_Vang.xlsx");
+        }
+    </script>
+</body>
+</html>
